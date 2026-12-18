@@ -1,6 +1,8 @@
-use reqwest::Client;
-use serde_json::json;
 use std::env;
+
+use crate::ai::Ai;
+
+mod ai;
 
 const API_URL: &str = "https://ki-toolbox.scc.kit.edu/api/v1/chat/completions";
 
@@ -11,41 +13,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let api_key = env::var("KIT_API_KEY")?;
     let model = env::var("KIT_MODEL")?;
 
-    let client = Client::new();
+    let ai = Ai::new(api_key, model, API_URL);
 
-    let response = client
-        .post(API_URL)
-        .bearer_auth(api_key)
-        .json(&json!({
-            "model": model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": "Du bist ein hilfreicher Assistent am KIT."
-                },
-                {
-                    "role": "user",
-                    "content": "Erkläre das Prinzip der Rayleigh-Streuung in drei Sätzen."
-                }
-            ]
-        }))
-        .send()
-        .await?;
+    let mut rl = rustyline::DefaultEditor::new()?;
 
-    let status = response.status();
-    let body = response.text().await?;
+    loop {
+        let line = match rl.readline(">> ") {
+            Ok(line) => line,
+            Err(rustyline::error::ReadlineError::Interrupted)
+            | Err(rustyline::error::ReadlineError::Eof) => break,
+            Err(err) => return Err(err.into()),
+        };
 
-    if !status.is_success() {
-        return Err(format!("API request failed ({status}): {body}").into());
+        if line.trim() == "/exit" {
+            break;
+        }
+
+        if line.trim().is_empty() {
+            continue;
+        }
+
+        rl.add_history_entry(line.as_str())?;
+
+        match ai.ask(&line).await {
+            Ok(response) => println!("\n{response}\n"),
+            Err(err) => eprintln!("Error: {err}"),
+        }
     }
-
-    let result: serde_json::Value = serde_json::from_str(&body)?;
-
-    let content = result["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or("Missing response content")?;
-
-    println!("{content}");
 
     Ok(())
 }
