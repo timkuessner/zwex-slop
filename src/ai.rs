@@ -1,43 +1,71 @@
-use reqwest::Client;
-use serde::{Deserialize, Serialize};
+use std::error::Error;
 
-#[derive(Serialize, Deserialize, Clone)]
+use reqwest::Client;
+use serde::Serialize;
+
+use crate::config::Provider;
+
+const SYSTEM_PROMPT: &str = "You are a helpful assistant at KIT.";
+
+#[derive(Serialize, Clone)]
 struct Message {
     role: String,
     content: String,
 }
 
+impl Message {
+    fn new(role: &str, content: &str) -> Self {
+        Self {
+            role: role.to_owned(),
+            content: content.to_owned(),
+        }
+    }
+}
+
 pub struct Ai {
     key: String,
     model: String,
-    url: &'static str,
+    url: String,
     client: Client,
     messages: Vec<Message>,
 }
 
 impl Ai {
-    pub fn new(key: String, model: String, url: &'static str) -> Self {
+    pub fn new(provider: &Provider, model: String) -> Self {
         Self {
-            key,
+            key: provider.api_key.clone(),
             model,
-            url,
+            url: provider.url.clone(),
             client: Client::new(),
-            messages: vec![Message {
-                role: "system".to_owned(),
-                content: "You are a helpful assistant at KIT.".to_owned(),
-            }],
+            messages: vec![Message::new("system", SYSTEM_PROMPT)],
         }
     }
 
-    pub async fn ask(&mut self, question: &str) -> Result<String, Box<dyn std::error::Error>> {
-        self.messages.push(Message {
-            role: "user".to_owned(),
-            content: question.to_owned(),
-        });
+    pub fn set_model(&mut self, model: String) {
+        self.model = model;
+    }
 
+    pub fn clear(&mut self) {
+        self.messages.truncate(1);
+    }
+
+    pub async fn ask(&mut self, question: &str) -> Result<String, Box<dyn Error>> {
+        self.messages.push(Message::new("user", question));
+
+        let result = self.request().await;
+        match &result {
+            Ok(answer) => self.messages.push(Message::new("assistant", answer)),
+            Err(_) => {
+                self.messages.pop();
+            }
+        }
+        result
+    }
+
+    async fn request(&self) -> Result<String, Box<dyn Error>> {
         let response = self
             .client
-            .post(self.url)
+            .post(&self.url)
             .bearer_auth(&self.key)
             .json(&serde_json::json!({
                 "model": self.model,
@@ -50,8 +78,12 @@ impl Ai {
         let body = response.text().await?;
 
         if !status.is_success() {
-            self.messages.pop();
-            return Err(format!("API request failed ({status}): {body}").into());
+            let hint = if status.as_u16() == 401 {
+                "\nhint: the API key was rejected, type `setup` at the >> prompt to enter a new one."
+            } else {
+                ""
+            };
+            return Err(format!("API request failed ({status}): {body}{hint}").into());
         }
 
         let result: serde_json::Value = serde_json::from_str(&body)?;
@@ -61,11 +93,6 @@ impl Ai {
             .ok_or("Missing response content")?
             .trim()
             .to_owned();
-
-        self.messages.push(Message {
-            role: "assistant".to_owned(),
-            content: content.clone(),
-        });
 
         Ok(content)
     }
