@@ -24,7 +24,7 @@ impl Ai {
             client: Client::new(),
             messages: vec![Message {
                 role: "system".to_owned(),
-                content: "Du bist ein hilfreicher Assistent am KIT.".to_owned(),
+                content: "You are a helpful assistant at KIT.".to_owned(),
             }],
         }
     }
