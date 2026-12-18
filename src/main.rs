@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let api_key = env::var("KIT_API_KEY")?;
     let model = env::var("KIT_MODEL")?;
 
-    let ai = Ai::new(api_key, model, API_URL);
+    let mut ai = Ai::new(api_key, model, API_URL);
 
     let mut rl = rustyline::DefaultEditor::new()?;
 

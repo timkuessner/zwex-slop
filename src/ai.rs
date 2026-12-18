@@ -1,11 +1,18 @@
 use reqwest::Client;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Message {
+    role: String,
+    content: String,
+}
 
 pub struct Ai {
     key: String,
     model: String,
     url: &'static str,
     client: Client,
+    messages: Vec<Message>,
 }
 
 impl Ai {
@@ -15,26 +22,26 @@ impl Ai {
             model,
             url,
             client: Client::new(),
+            messages: vec![Message {
+                role: "system".to_owned(),
+                content: "Du bist ein hilfreicher Assistent am KIT.".to_owned(),
+            }],
         }
     }
 
-    pub async fn ask(&self, question: &str) -> Result<String, Box<dyn std::error::Error>> {
+    pub async fn ask(&mut self, question: &str) -> Result<String, Box<dyn std::error::Error>> {
+        self.messages.push(Message {
+            role: "user".to_owned(),
+            content: question.to_owned(),
+        });
+
         let response = self
             .client
             .post(self.url)
             .bearer_auth(&self.key)
-            .json(&json!({
+            .json(&serde_json::json!({
                 "model": self.model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": "Du bist ein hilfreicher Assistent am KIT."
-                    },
-                    {
-                        "role": "user",
-                        "content": question
-                    }
-                ]
+                "messages": self.messages,
             }))
             .send()
             .await?;
@@ -43,6 +50,7 @@ impl Ai {
         let body = response.text().await?;
 
         if !status.is_success() {
+            self.messages.pop();
             return Err(format!("API request failed ({status}): {body}").into());
         }
 
@@ -50,8 +58,15 @@ impl Ai {
 
         let content = result["choices"][0]["message"]["content"]
             .as_str()
-            .ok_or("Missing response content")?;
+            .ok_or("Missing response content")?
+            .trim()
+            .to_owned();
 
-        Ok(content.trim().to_owned())
+        self.messages.push(Message {
+            role: "assistant".to_owned(),
+            content: content.clone(),
+        });
+
+        Ok(content)
     }
 }
