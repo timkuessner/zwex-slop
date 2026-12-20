@@ -3,10 +3,10 @@ name: Build release
 on:
   push:
     tags:
-      - "v*"
+      - "v[0-9]+.[0-9]+.[0-9]+*"
 
 permissions:
-  contents: read
+  contents: write
 
 defaults:
   run:
@@ -14,7 +14,8 @@ defaults:
 
 env:
   TOOL_NAME: zwlop
-  TOOL_DESCRIPTION: "Test tool: prints hello and its arguments"
+  TOOL_DESCRIPTION: "Zweckorientierte Wissens- und Logik-Optimierungs-Plattform"
+  TOOL_LICENSE: "MIT"
 
 jobs:
   build:
@@ -28,32 +29,21 @@ jobs:
           - runner: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             platform: linux-x86_64
-            asset: zwlop-linux-x86_64
-
           - runner: ubuntu-22.04-arm
             target: aarch64-unknown-linux-gnu
             platform: linux-aarch64
-            asset: zwlop-linux-aarch64
-
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
             platform: windows-x86_64
-            asset: zwlop-windows-x86_64.exe
-
           - runner: windows-11-arm
             target: aarch64-pc-windows-msvc
             platform: windows-aarch64
-            asset: zwlop-windows-aarch64.exe
-
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             platform: macos-x86_64
-            asset: zwlop-macos-x86_64
-
           - runner: macos-15
             target: aarch64-apple-darwin
             platform: macos-aarch64
-            asset: zwlop-macos-aarch64
 
     steps:
       - uses: actions/checkout@v7
@@ -67,7 +57,7 @@ jobs:
       - name: Build
         env:
           TARGET: ${{ matrix.target }}
-          ASSET: ${{ matrix.asset }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
 
@@ -78,65 +68,116 @@ jobs:
 
           cargo build --release --target "$TARGET"
 
+          ASSET="$TOOL_NAME-$PLATFORM"
+          case "$PLATFORM" in
+            windows*) ASSET="$ASSET.exe" ;;
+          esac
+
           mkdir -p dist
           SOURCE="target/$TARGET/release/$TOOL_NAME"
-          if [[ "$ASSET" == *.exe ]]; then SOURCE="$SOURCE.exe"; fi
+          if [[ "$PLATFORM" == windows* ]]; then SOURCE="$SOURCE.exe"; fi
           cp "$SOURCE" "dist/$ASSET"
 
       - uses: actions/upload-artifact@v7
         with:
           name: tool-${{ matrix.platform }}
-          path: dist/${{ matrix.asset }}
+          path: dist/
           if-no-files-found: error
           retention-days: 7
 
   package:
-    name: Create registry entry
+    name: Publish zwex.json and release
     needs: build
     runs-on: ubuntu-22.04
 
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
       - uses: actions/download-artifact@v8
         with:
           pattern: tool-*
           path: dist
           merge-multiple: true
 
-      - name: Generate registry entry
+      - name: Generate zwex.json
         run: |
           set -euo pipefail
 
           VERSION="${GITHUB_REF_NAME#v}"
-          ASSETS='{}'
+          ARTIFACTS='{}'
 
-          add_asset() {
-            local hash
-            hash="$(sha256sum "dist/$2" | awk '{print $1}')"
-            ASSETS="$(jq --arg p "$1" --arg f "$2" --arg h "$hash" \
-              '. + {($p): {file: $f, sha256: $h}}' <<< "$ASSETS")"
+          add_artifact() {
+            local hash asset
+            asset="$TOOL_NAME-$2"
+            hash="$(sha256sum "dist/$asset" | awk '{print $1}')"
+            ARTIFACTS="$(jq --arg p "$1" --arg f "$asset" --arg h "$hash" \
+              --arg u "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$asset" \
+              '. + {($p): {file: $f, url: $u, format: "binary", sha256: $h}}' <<< "$ARTIFACTS")"
           }
 
-          add_asset linux-x86_64 zwlop-linux-x86_64
-          add_asset linux-aarch64 zwlop-linux-aarch64
-          add_asset windows-x86_64 zwlop-windows-x86_64.exe
-          add_asset windows-aarch64 zwlop-windows-aarch64.exe
-          add_asset macos-x86_64 zwlop-macos-x86_64
-          add_asset macos-aarch64 zwlop-macos-aarch64
+          for p in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64; do
+            add_artifact "$p" "$p"
+          done
+          for p in windows-x86_64 windows-aarch64; do
+            add_artifact "$p" "$p.exe"
+          done
 
-          jq -n \
-            --arg name "$TOOL_NAME" \
-            --arg description "$TOOL_DESCRIPTION" \
-            --arg repo "$GITHUB_REPOSITORY" \
-            --arg version "$VERSION" \
-            --argjson assets "$ASSETS" \
-            '{name: $name, description: $description, repo: $repo, version: $version, assets: $assets}' \
-            > dist/registry-entry.json
+          if [[ -n "$TOOL_LICENSE" ]]; then
+            jq -n \
+              --arg name "$TOOL_NAME" \
+              --arg version "$VERSION" \
+              --arg description "$TOOL_DESCRIPTION" \
+              --arg license "$TOOL_LICENSE" \
+              --argjson artifacts "$ARTIFACTS" \
+              '{schema: 1,
+                name: $name,
+                version: $version,
+                description: $description,
+                license: $license,
+                entrypoint: {runtime: "native", path: $name},
+                artifacts: $artifacts}' > zwex.json
+          else
+            jq -n \
+              --arg name "$TOOL_NAME" \
+              --arg version "$VERSION" \
+              --arg description "$TOOL_DESCRIPTION" \
+              --argjson artifacts "$ARTIFACTS" \
+              '{schema: 1,
+                name: $name,
+                version: $version,
+                description: $description,
+                entrypoint: {runtime: "native", path: $name},
+                artifacts: $artifacts}' > zwex.json
+          fi
 
-          cat dist/registry-entry.json
+          cat zwex.json
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-package
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 7
+      - name: Commit zwex.json and move the tag
+        run: |
+          set -euo pipefail
+
+          git config user.name "zwex-release-bot"
+          git config user.email "actions@github.com"
+
+          git add zwex.json
+          git commit --allow-empty -m "Update zwex.json for ${GITHUB_REF_NAME}"
+
+          git tag -f "$GITHUB_REF_NAME"
+
+          git push origin main
+          git push origin -f "$GITHUB_REF_NAME"
+
+      - name: Create GitHub release with the assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release delete "$GITHUB_REF_NAME" --yes
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Release ${GITHUB_REF_NAME}" \
+            --generate-notes

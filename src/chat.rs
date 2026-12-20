@@ -15,7 +15,7 @@ Commands:
   /help    show this help
   /exit    leave the chat and go back to the >> prompt (Ctrl-D and Ctrl-C work too)";
 
-  pub async fn run(config: &Config, model_arg: Option<String>) -> Result<()> {
+pub async fn run(config: &Config, model_arg: Option<String>) -> Result<()> {
     let provider = config.provider()?;
     if provider.models.is_empty() {
         return Err("no models configured for this provider".into());

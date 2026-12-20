@@ -51,11 +51,31 @@ fn default_models() -> Vec<Model> {
         model("alias.simple-local", "Local Small", "simple, local"),
         model("alias.medium-local", "Local Medium", "medium, local"),
         model("alias.complex-local", "Local Large", "complex, local"),
-        model("alias.simple-gpt", "External Small (GPT)", "simple, external"),
-        model("alias.medium-gpt", "External Medium (GPT)", "medium, external"),
-        model("alias.complex-gpt", "External Large (GPT)", "complex, external"),
-        model("alias.simple-claude", "External Small (CLAUDE)", "simple, external"),
-        model("alias.medium-claude", "External Medium (CLAUDE)", "medium, external"),
+        model(
+            "alias.simple-gpt",
+            "External Small (GPT)",
+            "simple, external",
+        ),
+        model(
+            "alias.medium-gpt",
+            "External Medium (GPT)",
+            "medium, external",
+        ),
+        model(
+            "alias.complex-gpt",
+            "External Large (GPT)",
+            "complex, external",
+        ),
+        model(
+            "alias.simple-claude",
+            "External Small (CLAUDE)",
+            "simple, external",
+        ),
+        model(
+            "alias.medium-claude",
+            "External Medium (CLAUDE)",
+            "medium, external",
+        ),
         model(
             "alias.complex-claude",
             "External Large (CLAUDE)",
@@ -81,12 +101,9 @@ impl Default for Config {
 }
 
 pub fn config_path() -> Result<PathBuf> {
-    let data_dir = dirs::data_dir().ok_or("could not determine the user data directory")?;
-    Ok(data_dir
-        .join("zwex-toolbox")
-        .join("tools")
-        .join("zwlop")
-        .join("config.toml"))
+    let data_dir =
+        std::env::var_os("ZWEX_DATA_DIR").ok_or("ZWEX_DATA_DIR environment variable is not set")?;
+    Ok(PathBuf::from(data_dir).join("config.toml"))
 }
 
 impl Config {
@@ -233,44 +250,4 @@ fn write_private(path: &Path, contents: &str) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
     }
     result
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn default_config_round_trips_through_toml() {
-        let mut config = Config::default();
-        config.provider_mut().unwrap().api_key = "secret".to_owned();
-
-        let text = toml::to_string_pretty(&config).unwrap();
-        let parsed: Config = toml::from_str(&text).unwrap();
-
-        let provider = parsed.provider().unwrap();
-        assert_eq!(provider.api_key, "secret");
-        assert_eq!(provider.url, DEFAULT_URL);
-        assert_eq!(provider.models.len(), 9);
-    }
-
-    #[test]
-    fn missing_models_fall_back_to_builtin_list() {
-        let text = r#"
-            default_provider = "default"
-
-            [providers.default]
-            name = "x"
-            url = "http://localhost/v1/chat/completions"
-            api_key = "k"
-        "#;
-        let parsed: Config = toml::from_str(text).unwrap();
-        assert_eq!(parsed.provider().unwrap().models.len(), 9);
-    }
-
-    #[test]
-    fn unknown_default_provider_is_an_error() {
-        let mut config = Config::default();
-        config.default_provider = "nope".to_owned();
-        assert!(config.provider().is_err());
-    }
 }

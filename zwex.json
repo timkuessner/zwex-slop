@@ -1,0 +1,12 @@
+{
+    "schema": 1,
+    "name": "zwlop",
+    "version": "0.0.2",
+    "description": "Zweckorientierte Wissens- und Logik-Optimierungs-Plattform",
+    "license": "MIT",
+    "entrypoint": {
+        "runtime": "native",
+        "path": "zwlop"
+    },
+    "artifacts": {}
+}
