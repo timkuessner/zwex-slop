@@ -1,12 +1,49 @@
 {
-    "schema": 1,
-    "name": "zwlop",
-    "version": "0.0.2",
-    "description": "Zweckorientierte Wissens- und Logik-Optimierungs-Plattform",
-    "license": "MIT",
-    "entrypoint": {
-        "runtime": "native",
-        "path": "zwlop"
+  "schema": 1,
+  "name": "zwlop",
+  "version": "0.0.2",
+  "description": "Zweckorientierte Wissens- und Logik-Optimierungs-Plattform",
+  "license": "MIT",
+  "entrypoint": {
+    "runtime": "native",
+    "path": "zwlop"
+  },
+  "artifacts": {
+    "linux-x86_64": {
+      "file": "zwlop-linux-x86_64",
+      "url": "https://github.com/timkuessner/zwex-slop/releases/download/v0.0.2/zwlop-linux-x86_64",
+      "format": "binary",
+      "sha256": "7969e87de8e1333efb921ec4b3543554b023baaa789385d687544c060785d2f7"
     },
-    "artifacts": {}
+    "linux-aarch64": {
+      "file": "zwlop-linux-aarch64",
+      "url": "https://github.com/timkuessner/zwex-slop/releases/download/v0.0.2/zwlop-linux-aarch64",
+      "format": "binary",
+      "sha256": "a8010809d51f76534fac45adb43b269d5be87f8a315401f19bd6c0d03e2651c9"
+    },
+    "macos-x86_64": {
+      "file": "zwlop-macos-x86_64",
+      "url": "https://github.com/timkuessner/zwex-slop/releases/download/v0.0.2/zwlop-macos-x86_64",
+      "format": "binary",
+      "sha256": "c3f4b42bc6e6c7e09b77aa47609fae129d2239397cfbc4645124538fc5d4993a"
+    },
+    "macos-aarch64": {
+      "file": "zwlop-macos-aarch64",
+      "url": "https://github.com/timkuessner/zwex-slop/releases/download/v0.0.2/zwlop-macos-aarch64",
+      "format": "binary",
+      "sha256": "d9cd553ff19c868c34fbcd160c1221135c58e1f5117f055d69934761ea1b474a"
+    },
+    "windows-x86_64": {
+      "file": "zwlop-windows-x86_64.exe",
+      "url": "https://github.com/timkuessner/zwex-slop/releases/download/v0.0.2/zwlop-windows-x86_64.exe",
+      "format": "binary",
+      "sha256": "cd6ce94402db51e073c6d00722954f93425baa994950b5b6fb22a6cbb082e0c9"
+    },
+    "windows-aarch64": {
+      "file": "zwlop-windows-aarch64.exe",
+      "url": "https://github.com/timkuessner/zwex-slop/releases/download/v0.0.2/zwlop-windows-aarch64.exe",
+      "format": "binary",
+      "sha256": "ba6a36f5f6720017a15c1525b80a9efa3290705b01f90697ddc615eb2fd64c5a"
+    }
+  }
 }
